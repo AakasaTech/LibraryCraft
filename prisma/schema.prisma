@@ -217,6 +217,12 @@ model Copy {
   condition   String?
   readStatus  ReadStatus @default(UNREAD)
   notes       String?
+  // Per-copy overrides of the shared Edition (null / empty = use the Edition's value).
+  title       String?
+  subtitle    String?
+  authors     String[]   @default([])
+  publisher   String?
+  year        Int?
   addedAt     DateTime   @default(now())
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   edition     Edition    @relation(fields: [editionId], references: [id])

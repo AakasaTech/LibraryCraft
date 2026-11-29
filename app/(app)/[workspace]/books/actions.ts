@@ -1,11 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth/guards";
 import { PlanLimitError } from "@/lib/billing/limits";
 import { saveEdition } from "@/lib/catalogue/editions";
 import { addCopy, NotFoundError, resolveShelfId } from "@/lib/catalogue/copies";
+import { lastShelfCookie } from "@/lib/catalogue/shelves";
+import { scanOntoShelf, type ShelfScanResult } from "@/lib/catalogue/shelf-scan";
 import { parseIsbn } from "@/lib/isbn/isbn";
 import { lookupIsbn } from "@/lib/isbn/lookup";
 
@@ -69,20 +72,76 @@ export async function lookupAction(_prev: LookupState, formData: FormData): Prom
   };
 }
 
-const saveSchema = z.object({ workspace, editionId: z.string().min(1), shelfId: z.string().optional(), readStatus });
+const splitAuthors = (v: string) =>
+  v
+    .split(",")
+    .map((a) => a.trim())
+    .filter(Boolean);
+
+const saveSchema = z.object({
+  workspace,
+  editionId: z.string().min(1),
+  shelfId: z.string().optional(),
+  readStatus,
+  // Edited fields from the confirmation card; stored on the copy only where they differ from the edition.
+  title: z.string().trim().max(300).optional(),
+  subtitle: optionalText(300),
+  authors: z.string().max(500).transform(splitAuthors).optional(),
+  publisher: optionalText(200),
+  year: optionalInt(0, 2100).optional(),
+});
+
+async function saveCopy(formData: FormData) {
+  const input = saveSchema.safeParse(Object.fromEntries(formData));
+  if (!input.success) return { error: "Please check the form and try again." } as const;
+  const { workspace: slug, editionId, shelfId, readStatus: status, ...overrides } = input.data;
+  const { db, workspace: ws } = await requireMember(slug, "EDITOR");
+  try {
+    const copy = await addCopy(db, ws.id, { editionId, shelfId, readStatus: status, overrides });
+    (await cookies()).set(lastShelfCookie(ws.slug), copy.shelfId ?? "", {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: "lax",
+      httpOnly: true,
+    });
+    revalidatePath(`/${ws.slug}/books`);
+    return { ws, copy, title: copy.title ?? null } as const;
+  } catch (err) {
+    return { error: friendly(err), upgrade: err instanceof PlanLimitError } as const;
+  }
+}
 
 export async function saveCopyAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const input = saveSchema.safeParse(Object.fromEntries(formData));
-  if (!input.success) return { error: "Please check the form and try again." };
-  const { db, workspace: ws } = await requireMember(input.data.workspace, "EDITOR");
-  let copyId: string;
+  const result = await saveCopy(formData);
+  if ("error" in result) return result;
+  redirect(`/${result.ws.slug}/books/${result.copy.id}?added=1`);
+}
+
+// ---------- Scan page: save and stay, scan onto a shelf ----------
+
+export type ScanSaveState = FormState & { saved?: { copyId: string; title: string } };
+
+export async function scanSaveAction(formData: FormData): Promise<ScanSaveState> {
+  const result = await saveCopy(formData);
+  if ("error" in result) return result;
+  const fallbackTitle = String(formData.get("editionTitle") ?? "the book");
+  return { saved: { copyId: result.copy.id, title: result.title ?? fallbackTitle } };
+}
+
+export async function shelfScanAction(
+  slug: string,
+  shelfId: string,
+  code: string,
+): Promise<ShelfScanResult | { status: "error"; message: string }> {
+  const input = z.object({ slug: workspace, shelfId: z.string().min(1), code: z.string().max(40) }).parse({ slug, shelfId, code });
+  const { db, workspace: ws } = await requireMember(input.slug, "EDITOR");
   try {
-    copyId = (await addCopy(db, ws.id, input.data)).id;
+    const result = await scanOntoShelf(db, input.shelfId, input.code);
+    if (result.status === "moved") revalidatePath(`/${ws.slug}/shelves/${input.shelfId}`);
+    return result;
   } catch (err) {
-    return { error: friendly(err), upgrade: err instanceof PlanLimitError };
+    return { status: "error", message: friendly(err) };
   }
-  revalidatePath(`/${ws.slug}/books`);
-  redirect(`/${ws.slug}/books/${copyId}?added=1`);
 }
 
 // ---------- Manual entry ----------
@@ -118,10 +177,7 @@ export async function createManualAction(_prev: FormState, formData: FormData): 
         isbn13: isbns?.isbn13 ?? null,
         isbn10: isbns?.isbn10 ?? null,
         title: input.title,
-        authors: input.authors
-          .split(",")
-          .map((a) => a.trim())
-          .filter(Boolean),
+        authors: splitAuthors(input.authors),
         publisher: input.publisher,
         year: input.year,
         pages: input.pages,

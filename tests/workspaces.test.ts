@@ -21,6 +21,11 @@ describe("slugify", () => {
 });
 
 describe("createWorkspace", () => {
+  it("never takes a slug that a top-level route uses", async () => {
+    const user = await createUser();
+    expect((await createWorkspace(user.id, "Offline")).slug).not.toBe("offline");
+  });
+
   it("creates a Free workspace with the user as OWNER and de-duplicates slugs", async () => {
     const user = await createUser();
     const name = `Home ${randomUUID().slice(0, 8)}`;

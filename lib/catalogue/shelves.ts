@@ -58,3 +58,6 @@ export function deleteLocation(db: TenantDb, kind: LocationKind, id: string) {
   const args = { where: { id } };
   return kind === "room" ? db.room.delete(args) : kind === "bookcase" ? db.bookcase.delete(args) : db.shelf.delete(args);
 }
+
+/** Cookie holding the shelf the user last saved a book to, pre-selected on the next add. */
+export const lastShelfCookie = (slug: string) => `lc-last-shelf-${slug}`;

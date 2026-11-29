@@ -5,7 +5,7 @@ import { BookList } from "@/components/books/book-list";
 
 export default async function ShelfPage({ params }: PageProps<"/[workspace]/shelves/[shelfId]">) {
   const { workspace: slug, shelfId } = await params;
-  const { db } = await requireMember(slug);
+  const { db, member } = await requireMember(slug);
   const shelf = await db.shelf.findUnique({ where: { id: shelfId }, include: { bookcase: { include: { room: true } } } });
   if (!shelf) notFound();
   const copies = await db.copy.findMany({
@@ -27,6 +27,14 @@ export default async function ShelfPage({ params }: PageProps<"/[workspace]/shel
           {copies.length} {copies.length === 1 ? "book" : "books"}
         </p>
       </div>
+      {member.role !== "VIEWER" && (
+        <Link
+          href={`/${slug}/scan?shelf=${shelf.id}`}
+          className="flex h-12 items-center justify-center rounded-lg bg-neutral-900 px-4 font-medium text-white"
+        >
+          Scan onto this shelf
+        </Link>
+      )}
       {copies.length === 0 ? (
         <p className="text-neutral-600">This shelf is empty.</p>
       ) : (

@@ -26,13 +26,20 @@ export default async function BooksPage({ params, searchParams }: PageProps<"/[w
     ...(status ? { readStatus: status } : {}),
     ...(q
       ? {
-          edition: {
-            OR: [
-              { title: { contains: q, mode: "insensitive" } },
-              { authorsText: { contains: q.toLowerCase() } },
-              ...(isbn ? [{ isbn13: isbn.isbn13 }] : []),
-            ],
-          },
+          OR: [
+            // shortcut: an authors override is only matched by exact name (String[]); add a lower-cased text column if users need partial matches.
+            { title: { contains: q, mode: "insensitive" } },
+            { authors: { has: q } },
+            {
+              edition: {
+                OR: [
+                  { title: { contains: q, mode: "insensitive" } },
+                  { authorsText: { contains: q.toLowerCase() } },
+                  ...(isbn ? [{ isbn13: isbn.isbn13 }] : []),
+                ],
+              },
+            },
+          ],
         }
       : {}),
   };

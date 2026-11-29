@@ -6,61 +6,14 @@ Claude Code: read this file at the start of every session and update it at the e
 
 - [x] Phase 1 — Foundation (scaffold, auth, workspaces, tenancy)
 - [x] Phase 2 — Catalogue (ISBN lookup, shelves, books, browse)
-- [ ] Phase 3 — Scanning + PWA
+- [x] Phase 3 — Scanning + PWA
 - [ ] Phase 4 — Lending (borrowers, loans, reminders cron)
 - [ ] Phase 5 — Billing (Stripe, plan limits, members)
 - [ ] Phase 6 — Launch (marketing site, hardening, Docker, CI, deploy)
 
 ## Current status
 
-Phases 1–2 done. Next: Phase 3 (Scanning + PWA). lint, typecheck, 46 unit/integration tests and 6 Playwright tests pass; `pnpm build` succeeds.
-
-### Phase 3 plan (approved 2026-11-27, not started)
-
-No code written yet. First step: `pnpm add @zxing/browser@0.2.1 @zxing/library@0.23.0`, then check the reader API in its typings.
-
-1. **Copy overrides.** Edition is shared by every library, so field edits on the confirmation card are stored on `Copy`. Add nullable `title`, `subtitle`, `publisher` and `year`, plus `authors String[]` (default `[]`, which means no override). Migration: `copy_overrides`, then `pnpm prisma generate`.
-   - `lib/catalogue/display.ts`: `displayBook(copy, edition)` returns the override or else the edition's value. Use it in the book list, the book detail page and the shelf page.
-   - Browse `q` also matches the override title and authors.
-   - `addCopy` takes `overrides` and stores only the fields that differ from the edition.
-2. **Pure logic** in `lib/scan/`:
-   - `createRepeatFilter(3000ms, now)` ignores the same code for 3 s.
-   - `createWedgeBuffer({maxGapMs: 50, now})` returns a code on Enter only when the keys came fast and the result is a valid ISBN (`parseIsbn`).
-3. **Scanner** (`components/scan/scanner.tsx`):
-   - `getUserMedia` with the environment camera. Decode with `BarcodeDetector` when it supports `ean_13`; otherwise lazy-load `@zxing/browser`.
-   - Torch toggle only when supported. Beep and vibrate on each detect.
-   - Error states: permission denied, no camera, insecure context (phones need HTTPS), other failure.
-   - The camera starts only on a tap.
-   - A global keydown listener for USB wedge scanners.
-4. **`/scan` page.**
-   - `ScanFlow` flow: scanner and manual ISBN entry → `lookupAction` → editable shared `ConfirmCard` (also used by `/books/new`) → `scanSaveAction`.
-   - `scanSaveAction` sets the `lc-last-shelf-{slug}` cookie (pre-selected next time) and returns `{saved}`. No redirect: a toast shows and the scanner stays open.
-5. **Scan onto this shelf.**
-   - The shelf page links to `/scan?shelf={id}`.
-   - `lib/catalogue/shelf-scan.ts` resolves the shelf through the tenant db, then moves a copy of that edition that isn't already there. It returns `moved`, `already-here` or `unknown`; unknown books go to the add card with the shelf pre-selected.
-   - A running list shows each result.
-6. **PWA.**
-   - `app/manifest.ts`.
-   - Placeholder "LC" icons from `next/og` ImageResponse: `app/icons/[size]/route.tsx` (192, 512) and `app/apple-icon.tsx`.
-   - `appleWebApp` metadata.
-   - `public/sw.js`:
-     - precaches `/offline`
-     - cache-first for `/_next/static` and icons
-     - network-first for navigations, with `/offline` as the fallback
-     - never caches authenticated HTML or POSTs
-   - Registered by `components/app/sw-register.tsx` in production only.
-   - `next.config.ts` adds `headers()` for `/sw.js` (no-cache).
-   - `app/offline/page.tsx`.
-7. **Tests.**
-   - Unit: the repeat filter, the wedge buffer, `displayBook`, overrides in `addCopy`, and the shelf-scan outcomes, including a tenancy check that shelf-scan can't move workspace B's copy.
-   - E2E `e2e/scan.spec.ts`:
-     - manual ISBN → edit the title → save → toast and last shelf pre-selected
-     - a simulated wedge scan
-     - shelf-mode move
-     - manifest and sw.js are served
-   - Camera decoding itself can't be tested headless.
-
-Not in Phase 3: bulk scan review, cover photos (both v1.1), and offline queuing of scans (the PWA caches only the app shell).
+Phases 1–3 done. Next: Phase 4 (Lending: borrowers, loans, reminders cron). lint, typecheck, 58 unit/integration tests and 9 Playwright tests pass; `pnpm build` succeeds.
 
 ## Decisions log
 
@@ -83,10 +36,25 @@ Not in Phase 3: bulk scan review, cover photos (both v1.1), and offline queuing 
 | 2026-11-27 | Covers are hot-linked with plain `<img>` (Open Library covers redirect across hosts). Reorder is ↑/↓ buttons, not drag. Deleting a room or bookcase is blocked while any of its shelves hold books. |
 | 2026-11-27 | Prisma 7 `migrate dev` no longer runs `generate`: run `pnpm prisma generate` after every migration. |
 | 2026-11-27 | E2E runs against `next build && next start` (cold dev routes timed out), with 3 workers, a 60 s test timeout and a 15 s expect timeout, because this Windows machine is slow under load. `AUTH_EMAIL_TO_CONSOLE=1` makes production-mode e2e log magic links instead of calling Resend. |
+| 2026-11-27 | Edits on the confirmation card are per-copy overrides on `Copy` (`title`, `subtitle`, `authors`, `publisher`, `year`); only fields that differ from the Edition are stored, and `displayBook()` (lib/catalogue/display.ts) merges them. Search matches an override title by substring but an override author only by exact name (shortcut). |
+| 2026-11-27 | Scanning: BarcodeDetector (EAN-13) when supported, else `@zxing/browser` 0.2.1 loaded on demand. The camera starts only on a tap. Repeat reads of a code are ignored until it has been out of view for 3 s. USB "keyboard wedge" scanners are detected by key timing (≤50 ms between keys, then Enter, valid ISBN) and never while a form field has focus. |
+| 2026-11-27 | The last shelf saved to is kept in an httpOnly `lc-last-shelf-{slug}` cookie and pre-selected on /scan and /books/new. "Scan onto this shelf" moves the oldest copy not already there; books the library doesn't own go to the add card. |
+| 2026-11-27 | PWA: `app/manifest.ts`, placeholder "LC" icons generated by `next/og` (`app/icon.tsx` → /icon/192, /icon/512; `app/apple-icon.tsx`), hand-written `public/sw.js` registered in production only. The SW caches only content-hashed `/_next/static`, icons and `/offline`; pages and server actions always go to the network, so no library data is cached on devices. No offline scan queue. |
+| 2026-11-27 | Workspace slugs can't take top-level route names (`api`, `onboarding`, `sign-in`, `verify`, `offline`, `icon`, `apple-icon`); they get `-2`. |
 
 ## Session notes
 
 <!-- Newest first. One short entry per session: what was done, what's next, blockers. -->
+
+### 2026-11-27 — Phase 3 (Scanning + PWA)
+
+- **Done:** `/scan` with camera scanning (BarcodeDetector → ZXing fallback, torch where supported, beep and vibrate, plain-English camera errors), USB wedge input and typed ISBN on the same screen. Lookup → editable confirmation card (shared with `/books/new`) → save, then the scanner stays open with a "Saved …" note. Last shelf pre-selected. "Scan onto this shelf" from a shelf page. Installable PWA (manifest, icons, app-shell service worker, `/offline`).
+- **Tests:** unit tests for the repeat filter, wedge detection, display/overrides, shelf-scan outcomes (moved, already here, unknown, invalid) and tenancy (can't target another library's shelf or move its copy), plus reserved slugs. E2E: typed ISBN with an edited title and last-shelf pre-select, a simulated USB scan, shelf-mode move and unknown-book add, manifest/icons/sw.js/offline served.
+- **Not verified:** real camera decoding (headless Chromium has no camera), installing on a real Android phone or iPhone, and the torch. Phones need HTTPS for the camera: use `next dev --experimental-https` or a tunnel to test.
+- **Known flake:** the "requesting a magic link" e2e occasionally fails under heavy machine load (the sign-in POST never returns); it passes on rerun. Seen in Phase 2 too.
+- **Audit fixes before commit (2026-11-29):** the service worker matches icons exactly (`/icon/…`, `/apple-icon`), so a slug like `icon-2` is never cached; out-of-order lookups no longer overwrite the latest scan's card; leaving `/scan` while the camera is starting now turns it off.
+- **Open audit items (later):** hide Scan from viewers + `error.tsx` (before Phase 5 invites); `AUTH_URL` + no `trustHost` off Vercel; rate-limit magic-link emails (Phase 6); clearing an override field does nothing; SW cache never pruned; shelf-scan "moved from" message; drop hidden title field and `sw.js` reserved slug.
+- **Next:** Phase 4 (Lending).
 
 ### 2026-11-27 — Phase 2 (Catalogue)
 - `catalogue` migration: Edition, Copy, Room, Bookcase, Shelf, Tag, CopyTag; all tenant models added to `TENANT_MODELS`.

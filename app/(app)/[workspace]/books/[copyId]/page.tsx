@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/auth/guards";
+import { displayBook } from "@/lib/catalogue/display";
 import { listShelfOptions } from "@/lib/catalogue/shelves";
 import { BookCover } from "@/components/books/book-cover";
 import { READ_STATUSES, ReadStatusSelect, ShelfSelect } from "@/components/books/book-fields";
@@ -17,7 +18,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[wo
   if (!copy) notFound();
   const canEdit = member.role !== "VIEWER";
   const shelves = canEdit ? await listShelfOptions(db) : [];
-  const { edition } = copy;
+  const edition = displayBook(copy);
   const location = copy.shelf
     ? `${copy.shelf.bookcase.room.name} › ${copy.shelf.bookcase.name} › ${copy.shelf.name}`
     : "Not on a shelf";
