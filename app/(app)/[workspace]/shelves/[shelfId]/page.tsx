@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/auth/guards";
 import { BookList } from "@/components/books/book-list";
+import { openLoanInclude } from "@/lib/lending/loans";
 
 export default async function ShelfPage({ params }: PageProps<"/[workspace]/shelves/[shelfId]">) {
   const { workspace: slug, shelfId } = await params;
@@ -10,7 +11,11 @@ export default async function ShelfPage({ params }: PageProps<"/[workspace]/shel
   if (!shelf) notFound();
   const copies = await db.copy.findMany({
     where: { shelfId: shelf.id },
-    include: { edition: { select: { title: true, authors: true, coverUrl: true } }, shelf: { select: { name: true } } },
+    include: {
+      edition: { select: { title: true, authors: true, coverUrl: true } },
+      shelf: { select: { name: true } },
+      loans: openLoanInclude,
+    },
     orderBy: [{ edition: { title: "asc" } }, { id: "asc" }],
   });
 
@@ -38,7 +43,7 @@ export default async function ShelfPage({ params }: PageProps<"/[workspace]/shel
       {copies.length === 0 ? (
         <p className="text-neutral-600">This shelf is empty.</p>
       ) : (
-        <BookList slug={slug} copies={copies} view="list" />
+        <BookList slug={slug} copies={copies} view="list" gaps />
       )}
     </section>
   );

@@ -91,6 +91,8 @@ model Workspace {
   rooms        Room[]
   copies       Copy[]
   tags         Tag[]
+  borrowers    Borrower[]
+  loans        Loan[]
 }
 
 model WorkspaceMember {
@@ -228,6 +230,7 @@ model Copy {
   edition     Edition    @relation(fields: [editionId], references: [id])
   shelf       Shelf?     @relation(fields: [shelfId], references: [id], onDelete: SetNull)
   tags        CopyTag[]
+  loans       Loan[]
 
   @@index([workspaceId])
   @@index([workspaceId, editionId])
@@ -253,4 +256,41 @@ model CopyTag {
 
   @@id([copyId, tagId])
   @@index([workspaceId])
+}
+
+// ---------- Lending ----------
+
+model Borrower {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  phone       String?
+  email       String?
+  memberCode  String?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  loans       Loan[]
+
+  @@index([workspaceId])
+  @@unique([workspaceId, memberCode])
+}
+
+model Loan {
+  id          String    @id @default(cuid())
+  workspaceId String
+  copyId      String
+  borrowerId  String
+  lentAt      DateTime  @default(now())
+  dueAt       DateTime? // UTC midnight of the due day
+  returnedAt  DateTime?
+  notes       String?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  copy        Copy      @relation(fields: [copyId], references: [id], onDelete: Cascade)
+  borrower    Borrower  @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, returnedAt])
+  @@index([copyId])
+  @@index([borrowerId])
+  // One open loan per copy: partial unique index loan_one_open_per_copy, added by hand in the lending migration.
 }

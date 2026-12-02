@@ -35,39 +35,3 @@ model UsageEvent {
   @@index([workspaceId, kind, createdAt])
 }
 
-// ---------- Lending ----------
-
-model Borrower {
-  id          String    @id @default(cuid())
-  workspaceId String
-  name        String
-  phone       String?
-  email       String?
-  memberCode  String?
-  notes       String?
-  createdAt   DateTime  @default(now())
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  loans       Loan[]
-
-  @@index([workspaceId])
-  @@unique([workspaceId, memberCode])
-}
-
-model Loan {
-  id          String    @id @default(cuid())
-  workspaceId String
-  copyId      String
-  borrowerId  String
-  lentAt      DateTime  @default(now())
-  dueAt       DateTime?
-  returnedAt  DateTime?
-  notes       String?
-  copy        Copy      @relation(fields: [copyId], references: [id], onDelete: Cascade)
-  borrower    Borrower  @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
-
-  @@index([workspaceId, returnedAt])
-  @@index([copyId])
-  // One open loan per copy: enforce with a partial unique index in a raw SQL migration:
-  // CREATE UNIQUE INDEX loan_one_open_per_copy ON "Loan"("copyId") WHERE "returnedAt" IS NULL;
-}
-

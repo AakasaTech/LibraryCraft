@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireMember } from "@/lib/auth/guards";
 import { listShelfOptions } from "@/lib/catalogue/shelves";
+import { openLoanInclude } from "@/lib/lending/loans";
 import { parseIsbn } from "@/lib/isbn/isbn";
 import { READ_STATUSES } from "@/components/books/book-fields";
 import { BookList } from "@/components/books/book-list";
@@ -48,7 +49,11 @@ export default async function BooksPage({ params, searchParams }: PageProps<"/[w
     db.copy.count({ where }),
     db.copy.findMany({
       where,
-      include: { edition: { select: { title: true, authors: true, coverUrl: true } }, shelf: { select: { name: true } } },
+      include: {
+        edition: { select: { title: true, authors: true, coverUrl: true } },
+        shelf: { select: { name: true } },
+        loans: openLoanInclude,
+      },
       orderBy: [{ addedAt: "desc" }, { id: "asc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,

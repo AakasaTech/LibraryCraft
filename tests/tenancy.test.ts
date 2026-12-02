@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db/client";
 import { getTenantDb, scopeArgs } from "@/lib/db/tenant";
+import { NotFoundError } from "@/lib/catalogue/copies";
+import { lendCopy, returnLoan } from "@/lib/lending/loans";
 import { createUser, createWorkspaceWithOwner } from "./setup/factories";
 
 describe("getTenantDb isolation", () => {
@@ -105,5 +107,37 @@ describe("catalogue models are workspace-scoped", () => {
     const bData = await seedCatalogue(b.workspace.id);
     // Actions load parent IDs through the tenant client before using them; a foreign shelf is invisible.
     expect(await getTenantDb(a.workspace.id).shelf.findUnique({ where: { id: bData.shelf.id } })).toBeNull();
+  });
+});
+
+describe("lending models are workspace-scoped", () => {
+  it("A sees and changes none of B's borrowers or loans, and can't lend B's copy or to B's borrower", async () => {
+    const a = await createWorkspaceWithOwner();
+    const b = await createWorkspaceWithOwner();
+    const edition = await prisma.edition.create({ data: { title: "Shared", authors: [], source: "MANUAL" } });
+    const bCopy = await prisma.copy.create({ data: { workspaceId: b.workspace.id, editionId: edition.id } });
+    const aCopy = await prisma.copy.create({ data: { workspaceId: a.workspace.id, editionId: edition.id } });
+    const bBorrower = await prisma.borrower.create({ data: { workspaceId: b.workspace.id, name: "B's friend" } });
+    const bLoan = await prisma.loan.create({ data: { workspaceId: b.workspace.id, copyId: bCopy.id, borrowerId: bBorrower.id } });
+    const dbA = getTenantDb(a.workspace.id);
+
+    expect(await dbA.borrower.findMany()).toEqual([]);
+    expect(await dbA.borrower.findUnique({ where: { id: bBorrower.id } })).toBeNull();
+    expect(await dbA.loan.findUnique({ where: { id: bLoan.id } })).toBeNull();
+    expect(await dbA.loan.count()).toBe(0);
+    expect((await dbA.loan.updateMany({ data: { returnedAt: new Date() } })).count).toBe(0);
+    expect((await dbA.borrower.updateMany({ data: { name: "pwned" } })).count).toBe(0);
+    await expect(dbA.borrower.update({ where: { id: bBorrower.id }, data: { name: "pwned" } })).rejects.toThrow();
+
+    const base = { borrowerId: null, dueAt: null, notes: null };
+    await expect(lendCopy(dbA, a.workspace.id, { ...base, copyId: bCopy.id, newBorrower: { name: "X", phone: null, email: null } })).rejects.toThrow(
+      NotFoundError,
+    );
+    await expect(lendCopy(dbA, a.workspace.id, { ...base, copyId: aCopy.id, borrowerId: bBorrower.id })).rejects.toThrow(NotFoundError);
+    await expect(returnLoan(dbA, bLoan.id)).rejects.toThrow(NotFoundError);
+
+    expect(await prisma.loan.findUniqueOrThrow({ where: { id: bLoan.id } })).toMatchObject({ returnedAt: null });
+    expect(await prisma.borrower.findUniqueOrThrow({ where: { id: bBorrower.id } })).toMatchObject({ name: "B's friend" });
+    expect(await prisma.loan.count({ where: { copyId: aCopy.id } })).toBe(0);
   });
 });

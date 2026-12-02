@@ -5,31 +5,48 @@ import { displayBook } from "@/lib/catalogue/display";
 import { listShelfOptions } from "@/lib/catalogue/shelves";
 import { BookCover } from "@/components/books/book-cover";
 import { READ_STATUSES, ReadStatusSelect, ShelfSelect } from "@/components/books/book-fields";
+import { formatDay, isOverdue, defaultDueInput } from "@/lib/lending/overdue";
+import { shelfPath } from "@/lib/lending/loans";
+import { LEND_ERRORS, LendForm } from "@/components/loans/lend-form";
+import { LoanActions } from "@/components/loans/loan-actions";
 import { deleteCopyAction, updateCopyAction } from "../actions";
 
 export default async function BookPage({ params, searchParams }: PageProps<"/[workspace]/books/[copyId]">) {
   const { workspace: slug, copyId } = await params;
-  const { added, saved, error } = await searchParams;
-  const { db, member } = await requireMember(slug);
+  const { added, saved, error, lent, returned, loanError, lend } = await searchParams;
+  const { db, member, workspace } = await requireMember(slug);
   const copy = await db.copy.findUnique({
     where: { id: copyId },
-    include: { edition: true, shelf: { include: { bookcase: { include: { room: true } } } } },
+    include: {
+      edition: true,
+      shelf: { include: { bookcase: { include: { room: true } } } },
+      loans: { include: { borrower: true }, orderBy: [{ lentAt: "desc" }, { id: "asc" }] },
+    },
   });
   if (!copy) notFound();
   const canEdit = member.role !== "VIEWER";
   const shelves = canEdit ? await listShelfOptions(db) : [];
   const edition = displayBook(copy);
-  const location = copy.shelf
-    ? `${copy.shelf.bookcase.room.name} › ${copy.shelf.bookcase.name} › ${copy.shelf.name}`
-    : "Not on a shelf";
+  const location = copy.shelf ? shelfPath(copy.shelf) : "Not on a shelf";
+  const openLoan = copy.loans.find((l) => !l.returnedAt);
+  const now = new Date();
+  const borrowers =
+    canEdit && !openLoan ? await db.borrower.findMany({ select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : [];
 
   return (
     <section className="flex flex-col gap-4">
       {added && <Banner>Book added.</Banner>}
       {saved && <Banner>Changes saved.</Banner>}
+      {lent && openLoan && <Banner>Lent to {openLoan.borrower.name}.</Banner>}
+      {returned && !openLoan && <Banner>Returned. Put it back on: {location}.</Banner>}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           We couldn&apos;t save your changes. The shelf may have been removed; refresh and try again.
+        </p>
+      )}
+      {typeof loanError === "string" && (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {LEND_ERRORS[loanError] ?? LEND_ERRORS.failed}
         </p>
       )}
       <div className="flex gap-4">
@@ -58,6 +75,53 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[wo
         <dt className="text-neutral-500">Status</dt>
         <dd>{READ_STATUSES.find((s) => s.value === copy.readStatus)?.label}</dd>
       </dl>
+
+      {openLoan ? (
+        <div
+          aria-label="On loan"
+          className={`flex flex-col gap-3 rounded-xl border p-4 ${isOverdue(openLoan.dueAt, now) ? "border-red-300 bg-red-50" : "border-amber-300 bg-amber-50"}`}
+        >
+          <div className="text-sm">
+            <p className="font-semibold">
+              On loan to{" "}
+              <Link href={`/${slug}/borrowers/${openLoan.borrowerId}`} className="underline">
+                {openLoan.borrower.name}
+              </Link>
+            </p>
+            <p>
+              Lent {formatDay(openLoan.lentAt)}
+              {openLoan.dueAt && ` · due ${formatDay(openLoan.dueAt)}`}
+              {isOverdue(openLoan.dueAt, now) && <strong className="text-red-700"> · Overdue</strong>}
+            </p>
+            {openLoan.notes && <p className="text-neutral-600">{openLoan.notes}</p>}
+          </div>
+          <LoanActions slug={slug} loan={openLoan} title={edition.title} libraryName={workspace.name} from="book" canEdit={canEdit} />
+        </div>
+      ) : (
+        canEdit && (
+          <LendForm slug={slug} copyId={copy.id} borrowers={borrowers} defaultDue={defaultDueInput(now)} open={typeof loanError === "string" || lend === "1"} />
+        )
+      )}
+
+      {copy.loans.some((l) => l.returnedAt) && (
+        <details className="rounded-xl border border-neutral-200 p-4 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium">Loan history</summary>
+          <ul className="divide-y divide-neutral-200">
+            {copy.loans
+              .filter((l) => l.returnedAt)
+              .map((l) => (
+                <li key={l.id} className="py-2">
+                  <Link href={`/${slug}/borrowers/${l.borrowerId}`} className="font-medium underline">
+                    {l.borrower.name}
+                  </Link>{" "}
+                  <span className="text-neutral-600">
+                    {formatDay(l.lentAt)} – {formatDay(l.returnedAt!)}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </details>
+      )}
 
       {canEdit && (
         <>
