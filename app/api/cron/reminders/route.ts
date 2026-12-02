@@ -3,6 +3,8 @@ import { env } from "@/lib/env";
 import { sendEmail } from "@/lib/email/resend";
 import { OverdueDigestEmail } from "@/lib/email/templates/overdue-digest";
 import { overdueDigests } from "@/lib/lending/reminders";
+import { logger } from "@/lib/log";
+import { deleteExpiredRateLimits } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -35,9 +37,13 @@ export async function GET(request: Request) {
       sent++;
     } catch (err) {
       // One bad address mustn't stop everyone else's digest.
-      console.error("[cron/reminders] digest failed", digest.workspace.id, err);
+      logger.error("overdue digest failed", err, { workspaceId: digest.workspace.id });
       failed++;
     }
   }
-  return Response.json({ sent, failed });
+  const expiredRateLimits = await deleteExpiredRateLimits().catch((err) => {
+    logger.error("rate limit cleanup failed", err);
+    return 0;
+  });
+  return Response.json({ sent, failed, expiredRateLimits });
 }

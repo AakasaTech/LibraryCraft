@@ -11,6 +11,8 @@ import { lastShelfCookie } from "@/lib/catalogue/shelves";
 import { scanOntoShelf, type ShelfScanResult } from "@/lib/catalogue/shelf-scan";
 import { parseIsbn } from "@/lib/isbn/isbn";
 import { lookupIsbn } from "@/lib/isbn/lookup";
+import { logger } from "@/lib/log";
+import { RULES, rateLimit } from "@/lib/rate-limit";
 
 const workspace = z.string().min(1);
 const readStatus = z.enum(["UNREAD", "READING", "READ"]).default("UNREAD");
@@ -29,7 +31,7 @@ export type FormState = { error?: string; upgrade?: boolean };
 function friendly(err: unknown): string {
   if (err instanceof PlanLimitError) return err.message;
   if (err instanceof NotFoundError) return "That shelf or book no longer exists. Refresh and try again.";
-  console.error("[books] action failed", err);
+  logger.error("books action failed", err);
   return "Something went wrong saving the book. Please try again.";
 }
 
@@ -39,6 +41,7 @@ export type LookupState =
   | { status: "idle" }
   | { status: "invalid"; isbn: string }
   | { status: "not-found"; isbn: string }
+  | { status: "rate-limited"; isbn: string }
   | {
       status: "found";
       isbn: string;
@@ -58,8 +61,9 @@ const lookupSchema = z.object({ workspace, isbn: z.string().max(40) });
 
 export async function lookupAction(_prev: LookupState, formData: FormData): Promise<LookupState> {
   const input = lookupSchema.parse(Object.fromEntries(formData));
-  const { db } = await requireMember(input.workspace, "EDITOR");
+  const { db, user } = await requireMember(input.workspace, "EDITOR");
   if (!parseIsbn(input.isbn)) return { status: "invalid", isbn: input.isbn };
+  if (!(await rateLimit(RULES.isbnLookup, user.id)).ok) return { status: "rate-limited", isbn: input.isbn };
   const edition = await lookupIsbn(input.isbn);
   if (!edition) return { status: "not-found", isbn: input.isbn };
   const duplicates = await db.copy.count({ where: { editionId: edition.id } });

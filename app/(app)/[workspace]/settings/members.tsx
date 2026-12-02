@@ -5,6 +5,7 @@ import { changeRoleAction, inviteAction, removeMemberAction, revokeInviteAction 
 export const MEMBER_MESSAGES: Record<string, string> = {
   invalid: "Please enter a valid email address.",
   limit: "You've reached the member limit on this plan. Upgrade to add more.",
+  rate: "Too many invitations sent recently. Please try again in an hour.",
   "already-member": "That person is already a member.",
   "forbidden-role": "You can't invite someone to that role.",
   "email-failed": "We couldn't send the invitation email. Please try again.",

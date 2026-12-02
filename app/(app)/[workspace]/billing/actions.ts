@@ -5,6 +5,7 @@ import { requireMember } from "@/lib/auth/guards";
 import { PAID_PLAN_IDS, priceFor } from "@/lib/billing/plans";
 import { BillingNotConfiguredError, getStripe } from "@/lib/billing/stripe";
 import { env } from "@/lib/env";
+import { logger } from "@/lib/log";
 
 const checkoutSchema = z.object({
   workspace: z.string().min(1),
@@ -22,7 +23,7 @@ async function toStripe(slug: string, create: () => Promise<string | null>): Pro
     url = await create();
   } catch (err) {
     if (err instanceof BillingNotConfiguredError) error = "not-configured";
-    else console.error("[billing] stripe call failed", err);
+    else logger.error("stripe call failed", err);
   }
   redirect(url ?? back(slug, `error=${error}`));
 }

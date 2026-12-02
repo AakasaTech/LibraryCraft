@@ -10,6 +10,8 @@ const schema = z.object({
   DIRECT_URL: optional,
 
   AUTH_SECRET: z.string().min(1),
+  // Canonical site URL for sign-in links. Required in production so a forged Host header can't redirect magic links.
+  AUTH_URL: optional,
   AUTH_GOOGLE_ID: optional,
   AUTH_GOOGLE_SECRET: optional,
   // "1" prints magic links to the server log instead of emailing them. For e2e under `next start`; never in production.
@@ -45,4 +47,9 @@ const schema = z.object({
   SENTRY_DSN: optional,
 });
 
-export const env = schema.parse(process.env);
+export const env = schema
+  .refine((e) => e.NODE_ENV !== "production" || e.AUTH_URL || process.env.VERCEL || process.env.NEXT_PHASE === "phase-production-build", {
+    path: ["AUTH_URL"],
+    message: "AUTH_URL is required in production (e.g. https://librarycraft.aakasa.dev)",
+  })
+  .parse(process.env);

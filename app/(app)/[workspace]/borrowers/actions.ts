@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth/guards";
 import { borrowerFields } from "@/lib/lending/borrower-schema";
+import { logger } from "@/lib/log";
 import { Prisma } from "@/prisma/generated/client";
 
 const createSchema = borrowerFields.extend({ workspace: z.string().min(1) });
@@ -22,7 +23,7 @@ export async function createBorrowerAction(formData: FormData) {
   try {
     id = (await db.borrower.create({ data: { workspaceId: ws.id, ...data } })).id;
   } catch (err) {
-    if (errorCode(err) === "failed") console.error("[borrowers] create failed", err);
+    if (errorCode(err) === "failed") logger.error("borrower create failed", err);
     redirect(`/${ws.slug}/borrowers?error=${errorCode(err)}`);
   }
   revalidatePath(`/${ws.slug}/borrowers`);
@@ -39,7 +40,7 @@ export async function updateBorrowerAction(formData: FormData) {
   try {
     await db.borrower.update({ where: { id }, data });
   } catch (err) {
-    if (errorCode(err) === "failed") console.error("[borrowers] update failed", err);
+    if (errorCode(err) === "failed") logger.error("borrower update failed", err);
     redirect(`/${ws.slug}/borrowers/${id}?error=${errorCode(err)}`);
   }
   revalidatePath(`/${ws.slug}/borrowers`);

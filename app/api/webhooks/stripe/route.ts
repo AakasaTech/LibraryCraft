@@ -1,6 +1,7 @@
 import { getStripe } from "@/lib/billing/stripe";
 import { handleStripeEvent } from "@/lib/billing/webhook";
 import { env } from "@/lib/env";
+import { logger } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     const result = await handleStripeEvent(event, { retrieveSubscription: (id) => stripe.subscriptions.retrieve(id) });
     return Response.json({ received: true, result });
   } catch (err) {
-    console.error("[stripe] webhook failed", event.id, event.type, err);
+    logger.error("stripe webhook failed", err, { eventId: event.id, type: event.type });
     return Response.json({ error: "Webhook handler failed" }, { status: 500 }); // Stripe retries
   }
 }

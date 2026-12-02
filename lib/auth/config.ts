@@ -24,6 +24,8 @@ export const googleEnabled = providers.length > 1;
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "database" },
+  // Safe because next-auth replaces the request URL with AUTH_URL when it's set (required in production, lib/env.ts),
+  // so a forged Host header can't change where magic links point. With trustHost false, Auth.js rejects every request.
   trustHost: true,
   providers,
   pages: { signIn: "/sign-in", verifyRequest: "/verify" },

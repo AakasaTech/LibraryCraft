@@ -7,6 +7,7 @@ import { NotFoundError } from "@/lib/catalogue/copies";
 import { borrowerFields } from "@/lib/lending/borrower-schema";
 import { AlreadyOnLoanError, lendCopy, returnLoan, scanLoan, type LoanScanResult } from "@/lib/lending/loans";
 import { parseDueDate } from "@/lib/lending/overdue";
+import { logger } from "@/lib/log";
 
 const workspace = z.string().min(1);
 
@@ -57,7 +58,7 @@ export async function lendAction(formData: FormData) {
   } catch (err) {
     if (err instanceof AlreadyOnLoanError) fail("on-loan");
     if (err instanceof NotFoundError) fail("not-found");
-    console.error("[loans] lend failed", err);
+    logger.error("lend failed", err);
     fail("failed");
   }
   revalidatePath(`/${ws.slug}`, "layout");
@@ -95,7 +96,7 @@ export async function scanLoanAction(
     if (result.status === "returned") revalidatePath(`/${ws.slug}`, "layout");
     return result;
   } catch (err) {
-    console.error("[loans] scan failed", err);
+    logger.error("loan scan failed", err);
     return { status: "error", message: "Something went wrong. Please try again." };
   }
 }

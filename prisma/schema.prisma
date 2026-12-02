@@ -299,6 +299,13 @@ model UsageEvent {
   @@index([workspaceId, kind, createdAt])
 }
 
+// Global: fixed-window counters for rate limiting. The key is a hash, never a raw email or IP.
+model RateLimit {
+  key         String   @id
+  windowStart DateTime
+  count       Int
+}
+
 // ---------- Lending ----------
 
 model Borrower {

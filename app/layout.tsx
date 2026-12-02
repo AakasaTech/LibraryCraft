@@ -1,14 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ServiceWorkerRegister } from "@/components/app/sw-register";
+import { env } from "@/lib/env";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "LibraryCraft",
+  metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
+  title: { default: "LibraryCraft", template: "%s | LibraryCraft" },
   description: "Catalogue your home library: scan ISBNs, organise shelves, track lending.",
+  openGraph: { siteName: "LibraryCraft", type: "website" },
+  twitter: { card: "summary_large_image" },
   appleWebApp: { capable: true, title: "LibraryCraft", statusBarStyle: "default" },
 };
 

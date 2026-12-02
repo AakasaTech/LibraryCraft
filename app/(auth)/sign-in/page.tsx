@@ -1,7 +1,9 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth, googleEnabled, signIn } from "@/lib/auth/config";
 import { safeNext } from "@/lib/auth/next-url";
+import { allowSignInEmail } from "@/lib/rate-limit";
 
 const emailSchema = z.object({ email: z.email() });
 
@@ -10,6 +12,7 @@ async function signInWithEmail(formData: FormData) {
   const parsed = emailSchema.safeParse({ email: formData.get("email") });
   const next = safeNext(formData.get("next"));
   if (!parsed.success) redirect(`/sign-in?error=email&next=${encodeURIComponent(next)}`);
+  if (!(await allowSignInEmail(parsed.data.email, await headers())).ok) redirect(`/sign-in?error=rate&next=${encodeURIComponent(next)}`);
   await signIn("resend", { email: parsed.data.email, redirectTo: next });
 }
 
@@ -47,7 +50,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
         />
         {error && (
           <p role="alert" className="text-sm text-red-600">
-            {error === "email" ? "Enter a valid email address." : "Sign-in failed. Please try again."}
+            {error === "email"
+              ? "Enter a valid email address."
+              : error === "rate"
+                ? "Too many sign-in attempts. Please wait a few minutes and try again."
+                : "Sign-in failed. Please try again."}
           </p>
         )}
         <button className="h-12 rounded-lg bg-neutral-900 font-medium text-white">Email me a sign-in link</button>

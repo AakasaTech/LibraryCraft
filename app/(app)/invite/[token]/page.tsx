@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/config";
 import { PlanLimitError } from "@/lib/billing/limits";
+import { logger } from "@/lib/log";
 import { acceptInvite, findInvite, InviteError, type InviteErrorCode } from "@/lib/members/invites";
 
 const MESSAGES: Record<InviteErrorCode | "limit" | "failed", string> = {
@@ -35,7 +36,7 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/i
       if (err instanceof InviteError) code = err.code;
       else if (err instanceof PlanLimitError) code = "limit";
       else if (isRedirect(err)) throw err;
-      else console.error("[invite] accept failed", err);
+      else logger.error("invite accept failed", err);
     }
     redirect(`/invite/${token}?error=${code}`);
   }

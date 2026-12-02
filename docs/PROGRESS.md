@@ -9,11 +9,11 @@ Claude Code: read this file at the start of every session and update it at the e
 - [x] Phase 3 — Scanning + PWA
 - [x] Phase 4 — Lending (borrowers, loans, reminders cron)
 - [x] Phase 5 — Billing (Stripe, plan limits, members)
-- [ ] Phase 6 — Launch (marketing site, hardening, Docker, CI, deploy)
+- [x] Phase 6 — Launch (marketing site, hardening, Docker, CI, deploy)
 
 ## Current status
 
-Phases 1–5 done (Phase 5 not yet committed). Next: Phase 6 (Launch). lint, typecheck, 111 unit/integration tests and 14 Playwright tests pass; `pnpm build` succeeds (run by the e2e server). Billing has never run against a real Stripe account: see "Testing Stripe locally" below.
+All six phases are built (Phase 6 not yet committed). Next: follow `docs/DEPLOY.md` to go live. lint, typecheck, 121 unit/integration tests and 21 Playwright tests pass; the Docker image builds, migrates a fresh database and serves `/api/health`. Billing has never run against a real Stripe account (see "Testing Stripe locally" below), and the CI workflow has never run on GitHub.
 
 ## Testing Stripe locally
 
@@ -75,10 +75,31 @@ Unit tests cover the handler with fixtures (`tests/fixtures/stripe.ts`), and `e2
 | 2026-12-02 | Members: ADMIN and above manage members; only an OWNER can grant ADMIN; the OWNER row can't be changed or removed; no ownership transfer. Invites store a SHA-256 of the token (the raw token is only in the email), expire after 7 days, and only work for the invited email address (case-insensitive). Accepting is a button (POST), not the link (GET), so mail scanners can't join anyone. The seat limit is checked when inviting and again when accepting; pending invites don't count toward it (shortcut). |
 | 2026-12-02 | Sign-in accepts `?next=` (same-site paths only, `lib/auth/next-url.ts`) so an invite link survives signing in. `invite` is a reserved workspace slug. |
 | 2026-12-02 | Viewers: the Scan tab is hidden, and `app/(app)/[workspace]/error.tsx` handles a viewer typing a page they can't use. Next.js hides server error messages in production, so the page can't tell "no permission" from other failures and says both. |
+| 2026-12-02 | Rate limiting (`lib/rate-limit.ts`): a fixed-window counter in the global `RateLimit` table, one atomic upsert on the database clock, keys are SHA-256 hashes (no raw emails or IPs), fails open with a logged error. Limits: sign-in email 10 per 10 min per IP and 5 per hour per address (sign-in action and a wrapper around `POST /api/auth/signin/resend`, which returns 429); ISBN lookup 120 per min per user; invites 20 per hour per workspace. The daily cron deletes rows older than a day. The client IP is the first `x-forwarded-for` hop, which is only trustworthy behind Vercel or a proxy that sets it. |
+| 2026-12-02 | `AUTH_URL` is required in production (not on Vercel, and not during `next build`). `trustHost` stays `true`: with it `false` Auth.js rejects every request, and next-auth already replaces the request URL with `AUTH_URL` when set, so a forged Host header can't change magic links. |
+| 2026-12-02 | Marketing pages are in `app/(marketing)`; `/` shows the landing page to signed-out visitors and redirects signed-in ones to their library. `/pricing` is generated from `PLANS` and shows limits only (no prices; paid plans say "Pricing shown at checkout"). `/terms` and `/privacy` are marked drafts and need legal review. Slugs `pricing`, `terms`, `privacy` and the metadata file names are reserved. |
+| 2026-12-02 | Security headers and CSP in `next.config.ts`. The CSP allows `'unsafe-inline'` scripts because a nonce policy would force every page dynamic; `img-src https:` (covers are hot-linked); `form-action` allows Stripe's checkout and billing hosts; no framing. Dev adds `'unsafe-eval'` and websockets. |
+| 2026-12-02 | Sentry is server-side only (`instrumentation.ts`, `@sentry/nextjs` 11.22.0, no `withSentryConfig`, no browser SDK, no source maps), and does nothing without `SENTRY_DSN`. `lib/log.ts` writes one JSON line per event and sends errors to Sentry; it never logs emails or bodies. Dev-only magic-link and email logs still use `console`. |
+| 2026-12-02 | `output: "standalone"`. The Docker image has `runner` (non-root, HEALTHCHECK on `/api/health`) and `migrate` targets; the build uses dummy env values. `next start` prints a warning under standalone but the e2e suite still runs on it. Migrations use `DATABASE_URL`, so give it the Neon direct URL when migrating. |
 
 ## Session notes
 
 <!-- Newest first. One short entry per session: what was done, what's next, blockers. -->
+
+### 2026-12-02 — Phase 5 committed, Phase 6 (Launch)
+
+- **Phase 5:** committed as `40e95dd`.
+- **Done:**
+  - Marketing site: landing (hero, CSS-only scan demo, features, pricing teaser, FAQ), `/pricing`, `/terms`, `/privacy`, metadata, OG image, `sitemap.xml`, `robots.txt`.
+  - Hardening: root, global and workspace error and not-found pages, rate limiting, security headers, Sentry, JSON logging (the 18 `console` calls moved), `/api/health`.
+  - `Dockerfile` and `.dockerignore`; `.github/workflows/ci.yml` (check, e2e and docker jobs); `docs/DEPLOY.md`.
+  - Audit items closed: `AUTH_URL`, and rate-limited magic-link and invite emails.
+- **Tests:** unit for the limiter (limit, window reset, separate keys, atomic under 20 concurrent calls, hashed keys, fail-open, cleanup, sign-in IP and email limits, `clientIp`). E2E (`e2e/marketing.spec.ts`): landing at 375 px, pricing from `PLANS`, footer links, 404, security headers, health, sitemap and robots, 429 on a sign-in flood. The old "signed-out visitors are sent to sign-in" test now uses `/onboarding`, since `/` is the landing page.
+- **Verified here:** the Docker image builds, `migrate` applies every migration to an empty database, and the container served `/api/health` (healthy), `/`, `/pricing`, `/sign-in` and the icons with the security headers.
+- **Not verified:** the GitHub Actions workflow (I ran each of its commands locally, but it has not run on GitHub), Sentry receiving an event, Vercel, Neon, live Stripe, Resend and Google OAuth, and anything on a real phone.
+- **Known flake:** under load a few e2e tests have timed out on `page.goto`; they pass on rerun.
+- **Next:** work through `docs/DEPLOY.md`, then have the Terms and Privacy drafts reviewed.
+- **Not done (not in the prompt):** a nonce-based CSP, browser-side error reporting, prices on `/pricing`, real legal text.
 
 ### 2026-12-02 — Phase 4 committed, Phase 5 (Billing)
 

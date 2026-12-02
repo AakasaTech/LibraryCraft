@@ -39,6 +39,11 @@ export function AddBookForm({ workspace, shelves, defaultShelfId }: Props) {
             That isn&apos;t a valid ISBN. Check the 10 or 13 digits and try again.
           </p>
         )}
+        {lookup.status === "rate-limited" && (
+          <p role="alert" className="text-sm text-red-600">
+            Too many lookups in a short time. Wait a minute and try again.
+          </p>
+        )}
         {lookup.status === "not-found" && (
           <p role="alert" className="text-sm text-neutral-700">
             We couldn&apos;t find that ISBN in Open Library or Google Books.{" "}

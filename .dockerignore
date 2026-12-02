@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.github
+.env
+.env*.local
+docs
+test-results
+playwright-report
+coverage
+prisma/generated
+*.log
+Dockerfile
+.dockerignore

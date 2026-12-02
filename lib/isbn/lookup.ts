@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { saveEdition, type EditionData } from "@/lib/catalogue/editions";
 import { parseIsbn } from "@/lib/isbn/isbn";
+import { logger } from "@/lib/log";
 
 const TIMEOUT_MS = 5000;
 type Fetch = typeof fetch;
@@ -12,12 +13,12 @@ async function getJson(fetchFn: Fetch, url: string): Promise<unknown> {
   try {
     const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: "application/json" } });
     if (!res.ok) {
-      console.warn(`[isbn] ${new URL(url).host} responded ${res.status}`);
+      logger.warn("isbn provider error", { host: new URL(url).host, status: res.status });
       return null;
     }
     return await res.json();
   } catch (err) {
-    console.warn(`[isbn] ${new URL(url).host} failed:`, err instanceof Error ? err.message : err);
+    logger.warn("isbn provider failed", { host: new URL(url).host, error: err instanceof Error ? err.message : String(err) });
     return null;
   }
 }

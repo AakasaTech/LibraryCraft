@@ -4,3 +4,19 @@ allowBuilds:
   prisma: true
   sharp: false
   unrs-resolver: false
+minimumReleaseAgeExclude:
+  - '@sentry/browser-utils@11.22.0'
+  - '@sentry/browser@11.22.0'
+  - '@sentry/bundler-plugins@11.22.0'
+  - '@sentry/cloudflare@11.22.0'
+  - '@sentry/core@11.22.0'
+  - '@sentry/feedback@11.22.0'
+  - '@sentry/nextjs@11.22.0'
+  - '@sentry/node@11.22.0'
+  - '@sentry/opentelemetry@11.22.0'
+  - '@sentry/react@11.22.0'
+  - '@sentry/replay-canvas@11.22.0'
+  - '@sentry/replay@11.22.0'
+  - '@sentry/server-runtime-injection@11.22.0'
+  - '@sentry/server-utils@11.22.0'
+  - '@sentry/vercel-edge@11.22.0'

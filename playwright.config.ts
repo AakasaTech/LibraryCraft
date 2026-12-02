@@ -24,6 +24,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.DATABASE_URL_TEST ?? "",
       AUTH_EMAIL_TO_CONSOLE: "1",
+      AUTH_URL: "http://localhost:3100",
       // Dummy Stripe config: enough to verify signed webhooks and enable one upgrade button. Nothing calls Stripe.
       STRIPE_SECRET_KEY: "sk_test_e2e",
       STRIPE_WEBHOOK_SECRET: "whsec_e2e",

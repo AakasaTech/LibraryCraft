@@ -2,6 +2,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { prisma } from "@/lib/db/client";
 import type { SubscriptionStatus } from "@/prisma/generated/client";
+import { logger } from "@/lib/log";
 import { planEffect, planForPrice } from "./plans";
 
 // Stripe is the source of truth for subscription state, and this is the only code that writes Subscription.
@@ -67,7 +68,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
     const workspaceId = sub.metadata?.workspaceId || known?.workspaceId;
     const workspace = workspaceId ? await tx.workspace.findUnique({ where: { id: workspaceId }, select: { id: true } }) : null;
     if (!workspace) {
-      console.error("[stripe] no workspace for subscription", sub.id, event.id);
+      logger.error("stripe: no workspace for subscription", undefined, { subscriptionId: sub.id, eventId: event.id });
       return "ignored";
     }
 
@@ -95,7 +96,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
     else if (effect === "keep-paid") {
       planId = (priceId && planForPrice(priceId)) || undefined;
       // An unknown price is a config mistake: log it, but never downgrade a paying customer over it.
-      if (!planId) console.error("[stripe] price not mapped to a plan", priceId, sub.id);
+      if (!planId) logger.error("stripe: price not mapped to a plan", undefined, { priceId, subscriptionId: sub.id });
     }
     if (planId) await tx.workspace.update({ where: { id: workspace.id }, data: { planId } });
     return "processed";
