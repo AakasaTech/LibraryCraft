@@ -8,6 +8,7 @@ import { READ_STATUSES, ReadStatusSelect, ShelfSelect } from "@/components/books
 import { formatDay, isOverdue, defaultDueInput } from "@/lib/lending/overdue";
 import { shelfPath } from "@/lib/lending/loans";
 import { LEND_ERRORS, LendForm } from "@/components/loans/lend-form";
+import { workspaceHasFeature } from "@/lib/billing/limits";
 import { LoanActions } from "@/components/loans/loan-actions";
 import { deleteCopyAction, updateCopyAction } from "../actions";
 
@@ -30,6 +31,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[wo
   const location = copy.shelf ? shelfPath(copy.shelf) : "Not on a shelf";
   const openLoan = copy.loans.find((l) => !l.returnedAt);
   const now = new Date();
+  const canMessage = openLoan ? await workspaceHasFeature(workspace.id, "borrowerReminders") : false;
   const borrowers =
     canEdit && !openLoan ? await db.borrower.findMany({ select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : [];
 
@@ -95,7 +97,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[wo
             </p>
             {openLoan.notes && <p className="text-neutral-600">{openLoan.notes}</p>}
           </div>
-          <LoanActions slug={slug} loan={openLoan} title={edition.title} libraryName={workspace.name} from="book" canEdit={canEdit} />
+          <LoanActions slug={slug} loan={openLoan} title={edition.title} libraryName={workspace.name} from="book" canEdit={canEdit} canMessage={canMessage} />
         </div>
       ) : (
         canEdit && (

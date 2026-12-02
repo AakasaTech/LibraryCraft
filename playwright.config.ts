@@ -21,6 +21,14 @@ export default defineConfig({
     url: `http://localhost:${PORT}/sign-in`,
     timeout: 180_000,
     reuseExistingServer: false,
-    env: { DATABASE_URL: process.env.DATABASE_URL_TEST ?? "", AUTH_EMAIL_TO_CONSOLE: "1" },
+    env: {
+      DATABASE_URL: process.env.DATABASE_URL_TEST ?? "",
+      AUTH_EMAIL_TO_CONSOLE: "1",
+      // Dummy Stripe config: enough to verify signed webhooks and enable one upgrade button. Nothing calls Stripe.
+      STRIPE_SECRET_KEY: "sk_test_e2e",
+      STRIPE_WEBHOOK_SECRET: "whsec_e2e",
+      STRIPE_PRICE_PRO_MONTHLY: "price_e2e_pro_month",
+      STRIPE_PRICE_FAMILY_YEARLY: "price_e2e_family_year",
+    },
   },
 });

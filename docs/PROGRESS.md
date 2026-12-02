@@ -8,12 +8,32 @@ Claude Code: read this file at the start of every session and update it at the e
 - [x] Phase 2 — Catalogue (ISBN lookup, shelves, books, browse)
 - [x] Phase 3 — Scanning + PWA
 - [x] Phase 4 — Lending (borrowers, loans, reminders cron)
-- [ ] Phase 5 — Billing (Stripe, plan limits, members)
+- [x] Phase 5 — Billing (Stripe, plan limits, members)
 - [ ] Phase 6 — Launch (marketing site, hardening, Docker, CI, deploy)
 
 ## Current status
 
-Phases 1–4 done (Phase 4 not yet committed). Next: Phase 5 (Billing). lint, typecheck, 73 unit/integration tests and 10 Playwright tests pass; `pnpm build` succeeds (run by the e2e server).
+Phases 1–5 done (Phase 5 not yet committed). Next: Phase 6 (Launch). lint, typecheck, 111 unit/integration tests and 14 Playwright tests pass; `pnpm build` succeeds (run by the e2e server). Billing has never run against a real Stripe account: see "Testing Stripe locally" below.
+
+## Testing Stripe locally
+
+Needs a Stripe account in **test mode** and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Nothing here has been run yet.
+
+1. In the Stripe dashboard (test mode) create three products (Pro, Family, Organisation), each with a monthly and a yearly recurring price. Put the price ids in `.env`: `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_FAMILY_*`, `STRIPE_PRICE_ORG_*`. A button stays disabled until its price is set.
+2. Put your test secret key in `STRIPE_SECRET_KEY`. Turn on the Customer Portal in test mode (Settings → Billing → Customer portal) and allow plan changes and cancellation.
+3. Forward webhooks to the dev server:
+
+   ```powershell
+   stripe listen --forward-to localhost:3000/api/webhooks/stripe
+   ```
+
+   Copy the `whsec_…` it prints into `STRIPE_WEBHOOK_SECRET` and restart `pnpm dev`.
+4. Sign in, open `/<workspace>/billing` as the OWNER, pick Monthly or Yearly on a plan and pay with the test card `4242 4242 4242 4242` (any future date, any CVC). The page should flip to the new plan once the webhook arrives. A failing card: `4000 0000 0000 0341`.
+5. Open **Manage billing** and cancel: the library should fall back to Free (cancelling at period end keeps the plan until then). Books and members are never deleted.
+6. Replay an event to check idempotency: `stripe events resend evt_…`. The response says `duplicate` and nothing changes.
+7. `stripe trigger customer.subscription.created` sends a subscription with no `workspaceId` metadata, so the handler logs "no workspace" and returns 200: that is expected. Real flows come from Checkout.
+
+Unit tests cover the handler with fixtures (`tests/fixtures/stripe.ts`), and `e2e/billing.spec.ts` posts a correctly signed event to the running server. Neither talks to Stripe.
 
 ## Decisions log
 
@@ -47,10 +67,33 @@ Phases 1–4 done (Phase 4 not yet committed). Next: Phase 5 (Billing). lint, ty
 | 2026-11-29 | Email: `resend` 6.41 + `@react-email/components` 1.0; `lib/email/resend.ts` renders HTML + text itself, and logs instead of sending without `RESEND_API_KEY` or with `AUTH_EMAIL_TO_CONSOLE=1`. |
 | 2026-11-29 | Borrower messages are links the owner taps (`wa.me` when there's a phone number, else `mailto:`); nothing is sent to borrowers automatically. wa.me needs the international number, so the phone field asks for the country code. |
 | 2026-11-29 | Scan-to-lend and scan-to-return live on `/loans` (mode toggle, same `Scanner`). Lend mode opens the first copy that's in at `?lend=1#lend`. Return with several copies out asks which one. Borrowers can't be deleted (it would cascade the loan history). |
+| 2026-12-02 | Plan definitions live once in `lib/billing/plans.ts`; `prisma/seed.ts` imports them and a test checks the seeded rows match. Stripe price ids come from env (`STRIPE_PRICE_*`), not from the unused `Plan.stripePrice*` columns. |
+| 2026-12-02 | Stripe: `stripe` 23.2.0 with the SDK's pinned API version. Since the Basil API version a subscription's period end is on its items, so `currentPeriodEnd` is read from `items.data[0]`. Checkout (subscription mode) carries the workspace id in `client_reference_id`, session metadata and `subscription_data.metadata`. Only OWNERs start Checkout or open the Portal; paid workspaces change plan in the Portal (no second subscription). |
+| 2026-12-02 | Webhook (`lib/billing/webhook.ts`) is the only writer of `Subscription` and uses the raw Prisma client with an explicit workspaceId (no user session), like the reminders cron. One transaction: insert `StripeEvent` (`createMany skipDuplicates`, since a unique error would abort the Postgres transaction) → ignore if `event.created < Subscription.stripeEventAt` → upsert Subscription → set `Workspace.planId`. Any failure rolls back everything, so Stripe's retry reprocesses it. Checkout and invoice events re-fetch the subscription from Stripe instead of trusting the event body. |
+| 2026-12-02 | Status → plan: active, trialing and past_due keep the paid plan (grace while Stripe retries); canceled, unpaid, incomplete_expired and paused go to Free; incomplete changes nothing. An unmapped price id is logged and never downgrades a paying workspace. Downgrading keeps all books and members; the limits only block adding more. A late "ended" event for an older subscription can't end the newer one. |
+| 2026-12-02 | `assertWithinPlan` already read the plan live from the database (an upgrade applies at once); it gained a `coverScan` kind (this month's `UsageEvent` rows, UTC) and `recordCoverScan`. `requireFeature` / `workspaceHasFeature` gate by feature. Only `borrowerReminders` has UI today: the "Message borrower" link is now Pro and above (it was open to Free in Phase 4). `bulkScan`, `csv` and cover scanning aren't built yet, so nothing calls their gates. |
+| 2026-12-02 | Members: ADMIN and above manage members; only an OWNER can grant ADMIN; the OWNER row can't be changed or removed; no ownership transfer. Invites store a SHA-256 of the token (the raw token is only in the email), expire after 7 days, and only work for the invited email address (case-insensitive). Accepting is a button (POST), not the link (GET), so mail scanners can't join anyone. The seat limit is checked when inviting and again when accepting; pending invites don't count toward it (shortcut). |
+| 2026-12-02 | Sign-in accepts `?next=` (same-site paths only, `lib/auth/next-url.ts`) so an invite link survives signing in. `invite` is a reserved workspace slug. |
+| 2026-12-02 | Viewers: the Scan tab is hidden, and `app/(app)/[workspace]/error.tsx` handles a viewer typing a page they can't use. Next.js hides server error messages in production, so the page can't tell "no permission" from other failures and says both. |
 
 ## Session notes
 
 <!-- Newest first. One short entry per session: what was done, what's next, blockers. -->
+
+### 2026-12-02 — Phase 4 committed, Phase 5 (Billing)
+
+- **Phase 4:** committed as `76e8753`.
+- **Done:**
+  - `billing` migration: Invite, UsageEvent, StripeEvent, `Subscription.stripeEventAt`. Invite and UsageEvent are tenant models.
+  - `lib/billing/plans.ts` (single plan definition, price ids from env, status → plan), `stripe.ts`, `webhook.ts`, and `app/api/webhooks/stripe`.
+  - `/[workspace]/billing`: plan, usage against limits, Checkout buttons per plan and interval (OWNER only), Manage billing (Portal).
+  - Limits and features: the `coverScan` limit, `requireFeature`, and the "Message borrower" link now needs Pro.
+  - Members in Settings: invite by email, pending invites with Revoke, role changes, remove. Accept page at `/invite/<token>`, sign-in `?next=`.
+  - Audit item closed: viewers lose the Scan tab, and a workspace `error.tsx` exists.
+- **Tests:** unit for the webhook (new, checkout, duplicate, out of order, cancel keeps data, payment failed, unmapped price, unknown workspace, rollback, signature on the route), limits (live plan, month window, downgrade), features, plan/seed match, role rules, the invite lifecycle (hash, email match, expiry, limit at accept, double submit), `safeNext`, and tenancy for Invite and UsageEvent. E2E: usage and upgrade buttons, invite → accept → member, wrong-email invite, signed and forged webhooks, viewer without Scan.
+- **Not verified:** everything against a real Stripe account (Checkout, Portal, real signed webhooks, `current_period_end` on live data, the Portal's cancel flow), and real invite emails through Resend.
+- **Next:** Phase 6 (Launch). Still open from the audit: `AUTH_URL` and no `trustHost` off Vercel; rate-limit magic-link and invite emails.
+- **Not done (not in the prompt):** ownership transfer, a member leaving by themselves, prices on the billing page (Stripe shows them), counting pending invites toward seats, UI for bulk scan / CSV / cover scan.
 
 ### 2026-11-29 — Phase 3 committed, Phase 4 (Lending)
 
@@ -66,7 +109,7 @@ Phases 1–4 done (Phase 4 not yet committed). Next: Phase 5 (Billing). lint, ty
   - Unit: overdue edge cases, message links, one-open-loan (app check and DB index), lend with a new borrower, scan to return/lend, digest grouping, cron auth, email render, tenancy for Borrower and Loan.
   - E2E: lend to a new borrower → badges → overdue via time travel → Returned shows the shelf → lend again → return by typed ISBN → borrower history.
 - **Not verified:** a real Resend send (no key here: the digest is only logged), the cron on Vercel, and WhatsApp opening on a phone.
-- **Next:** Phase 5 (Billing). Before inviting viewers there, do the open audit item: hide Scan from viewers and add `error.tsx`. Viewers can already open /loans; the scanner and buttons are hidden for them.
+- **Next:** Phase 5 (Billing).
 - **Not done (not in the prompt):** deleting borrowers, an "on loan" filter and search by borrower on /books, automatic reminders to borrowers.
 
 ### 2026-11-27 — Phase 3 (Scanning + PWA)
@@ -76,7 +119,7 @@ Phases 1–4 done (Phase 4 not yet committed). Next: Phase 5 (Billing). lint, ty
 - **Not verified:** real camera decoding (headless Chromium has no camera), installing on a real Android phone or iPhone, and the torch. Phones need HTTPS for the camera: use `next dev --experimental-https` or a tunnel to test.
 - **Known flake:** the "requesting a magic link" e2e occasionally fails under heavy machine load (the sign-in POST never returns); it passes on rerun. Seen in Phase 2 too.
 - **Audit fixes before commit (2026-11-29):** the service worker matches icons exactly (`/icon/…`, `/apple-icon`), so a slug like `icon-2` is never cached; out-of-order lookups no longer overwrite the latest scan's card; leaving `/scan` while the camera is starting now turns it off.
-- **Open audit items (later):** hide Scan from viewers + `error.tsx` (before Phase 5 invites); `AUTH_URL` + no `trustHost` off Vercel; rate-limit magic-link emails (Phase 6); clearing an override field does nothing; SW cache never pruned; shelf-scan "moved from" message; drop hidden title field and `sw.js` reserved slug.
+- **Open audit items (later):** `AUTH_URL` + no `trustHost` off Vercel; rate-limit magic-link emails (Phase 6); clearing an override field does nothing; SW cache never pruned; shelf-scan "moved from" message; drop hidden title field and `sw.js` reserved slug.
 - **Next:** Phase 4 (Lending).
 
 ### 2026-11-27 — Phase 2 (Catalogue)

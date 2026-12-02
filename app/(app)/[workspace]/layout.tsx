@@ -6,7 +6,7 @@ import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
 
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/[workspace]">) {
   const { workspace: slug } = await params;
-  const { user, workspace } = await requireMember(slug);
+  const { user, workspace, member } = await requireMember(slug);
   const workspaces = await listUserWorkspaces(user.id);
 
   return (
@@ -18,7 +18,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
         <WorkspaceSwitcher current={workspace.slug} workspaces={workspaces} />
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 p-4">{children}</main>
-      <BottomNav slug={workspace.slug} />
+      <BottomNav slug={workspace.slug} canEdit={member.role !== "VIEWER"} />
     </div>
   );
 }

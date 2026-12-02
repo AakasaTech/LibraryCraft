@@ -93,6 +93,8 @@ model Workspace {
   tags         Tag[]
   borrowers    Borrower[]
   loans        Loan[]
+  invites      Invite[]
+  usageEvents  UsageEvent[]
 }
 
 model WorkspaceMember {
@@ -137,6 +139,8 @@ model Subscription {
   status               SubscriptionStatus
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
+  // `created` time of the last Stripe event applied; older events arriving later are ignored.
+  stripeEventAt        DateTime?
   updatedAt            DateTime           @updatedAt
   workspace            Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
@@ -256,6 +260,43 @@ model CopyTag {
 
   @@id([copyId, tagId])
   @@index([workspaceId])
+}
+
+// ---------- Billing & members ----------
+
+model Invite {
+  id          String     @id @default(cuid())
+  workspaceId String
+  email       String
+  role        MemberRole @default(VIEWER)
+  token       String     @unique // SHA-256 of the token in the emailed link, never the token itself
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+// Global: a Stripe event id, kept for webhook idempotency.
+model StripeEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now())
+}
+
+enum UsageKind {
+  COVER_SCAN
+  IMPORT
+}
+
+model UsageEvent {
+  id          String    @id @default(cuid())
+  workspaceId String
+  kind        UsageKind
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, kind, createdAt])
 }
 
 // ---------- Lending ----------

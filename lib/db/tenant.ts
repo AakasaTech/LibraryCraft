@@ -13,6 +13,8 @@ export const TENANT_MODELS = new Set<string>([
   "CopyTag",
   "Borrower",
   "Loan",
+  "Invite",
+  "UsageEvent",
 ]);
 
 const WHERE_OPS = new Set([

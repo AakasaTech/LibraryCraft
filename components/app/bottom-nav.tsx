@@ -9,12 +9,12 @@ const ITEMS = [
   { href: "settings", label: "Settings" },
 ];
 
-export function BottomNav({ slug }: { slug: string }) {
+export function BottomNav({ slug, canEdit }: { slug: string; canEdit: boolean }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto flex max-w-2xl">
-        {ITEMS.map(({ href, label }) => {
+        {ITEMS.filter((i) => canEdit || i.href !== "scan").map(({ href, label }) => {
           const to = `/${slug}/${href}`;
           const active = pathname.startsWith(to);
           return (

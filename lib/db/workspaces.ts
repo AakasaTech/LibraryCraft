@@ -15,7 +15,7 @@ export function slugify(name: string): string {
 }
 
 // Top-level routes a workspace slug would shadow (app/[workspace] sits beside them).
-const RESERVED_SLUGS = ["api", "onboarding", "sign-in", "verify", "offline", "icon", "apple-icon", "sw.js"];
+const RESERVED_SLUGS = ["api", "onboarding", "sign-in", "verify", "offline", "icon", "apple-icon", "sw.js", "invite"];
 
 /** Creates a workspace on the Free plan with the user as OWNER. The slug gets -2, -3... if taken. */
 export async function createWorkspace(userId: string, name: string) {

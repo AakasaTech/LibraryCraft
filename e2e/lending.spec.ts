@@ -53,6 +53,11 @@ test("lend a book to a new borrower → it becomes overdue → return it to its 
   await page.reload();
   await expect(onLoan).toContainText("Overdue by 5 days");
   await expect(page.getByRole("heading", { name: /On loan/ })).toContainText("1 overdue");
+  // Messaging borrowers is a Pro feature: Free sees why, Pro gets the WhatsApp link.
+  await expect(onLoan).toContainText("Messaging borrowers is part of Pro.");
+  await expect(onLoan.getByRole("link", { name: "Message Nimal" })).toHaveCount(0);
+  await prisma.workspace.updateMany({ where: { slug }, data: { planId: "pro" } });
+  await page.reload();
   await expect(onLoan.getByRole("link", { name: "Message Nimal" })).toHaveAttribute("href", /^https:\/\/wa\.me\/94771234567\?text=/);
 
   // Return: the app says where it goes back

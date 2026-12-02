@@ -8,11 +8,13 @@ type Props = {
   libraryName: string;
   from: "loans" | "book";
   canEdit: boolean;
+  /** The plan includes borrowerReminders (Pro and above). */
+  canMessage: boolean;
 };
 
 /** "Returned" and "Message borrower" buttons for an open loan. */
-export function LoanActions({ slug, loan, title, libraryName, from, canEdit }: Props) {
-  const message = borrowerMessageLink(loan.borrower, title, loan.dueAt, libraryName);
+export function LoanActions({ slug, loan, title, libraryName, from, canEdit, canMessage }: Props) {
+  const message = canMessage ? borrowerMessageLink(loan.borrower, title, loan.dueAt, libraryName) : null;
   return (
     <div className="flex flex-wrap gap-2">
       {canEdit && (
@@ -25,6 +27,7 @@ export function LoanActions({ slug, loan, title, libraryName, from, canEdit }: P
           </button>
         </form>
       )}
+      {!canMessage && <p className="flex min-h-11 items-center text-sm text-neutral-500">Messaging borrowers is part of Pro.</p>}
       {message && (
         <a
           href={message}

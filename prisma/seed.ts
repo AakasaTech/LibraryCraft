@@ -1,25 +1,12 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { PLANS } from "../lib/billing/plans";
 import { PrismaClient } from "./generated/client";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
-const proFeatures = ["bulkScan", "csv", "borrowerReminders", "coverScan"];
-
-// Plans from docs/SPEC.md. null = unlimited. Stripe price IDs are filled in Phase 5.
-export const plans = [
-  { id: "free", name: "Free", maxCopies: 300, maxMembers: 2, monthlyCoverScans: 10, features: ["coverScan"] },
-  { id: "pro", name: "Pro", maxCopies: null, maxMembers: 2, monthlyCoverScans: 100, features: proFeatures },
-  { id: "family", name: "Family", maxCopies: null, maxMembers: 6, monthlyCoverScans: 100, features: proFeatures },
-  {
-    id: "organisation",
-    name: "Organisation",
-    maxCopies: null,
-    maxMembers: null,
-    monthlyCoverScans: 100,
-    features: [...proFeatures, "orgTools"],
-  },
-];
+// Plans live in lib/billing/plans.ts (docs/SPEC.md). Stripe price ids come from env, not the Plan table.
+const plans = PLANS;
 
 // Demo books carry no ISBN on purpose: Editions are a shared cache, and sparse seed rows
 // must not shadow real catalogue lookups for those ISBNs.

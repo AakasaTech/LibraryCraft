@@ -141,3 +141,30 @@ describe("lending models are workspace-scoped", () => {
     expect(await prisma.loan.count({ where: { copyId: aCopy.id } })).toBe(0);
   });
 });
+
+describe("billing models are workspace-scoped", () => {
+  it("A sees and changes none of B's invites or usage events", async () => {
+    const a = await createWorkspaceWithOwner();
+    const b = await createWorkspaceWithOwner();
+    const invite = await prisma.invite.create({
+      data: { workspaceId: b.workspace.id, email: "x@y.test", token: `h-${b.workspace.id}`, expiresAt: new Date(Date.now() + 864e5) },
+    });
+    const usage = await prisma.usageEvent.create({ data: { workspaceId: b.workspace.id, kind: "COVER_SCAN" } });
+    const dbA = getTenantDb(a.workspace.id);
+
+    expect(await dbA.invite.findMany()).toEqual([]);
+    expect(await dbA.invite.findUnique({ where: { id: invite.id } })).toBeNull();
+    expect(await dbA.usageEvent.count()).toBe(0);
+    expect(await dbA.usageEvent.findUnique({ where: { id: usage.id } })).toBeNull();
+    expect((await dbA.invite.deleteMany()).count).toBe(0);
+    expect((await dbA.usageEvent.deleteMany()).count).toBe(0);
+    await expect(dbA.invite.delete({ where: { id: invite.id } })).rejects.toThrow();
+    expect(await prisma.invite.count({ where: { workspaceId: b.workspace.id } })).toBe(1);
+    expect(await prisma.usageEvent.count({ where: { workspaceId: b.workspace.id } })).toBe(1);
+  });
+
+  it("the Stripe event log is global, so it can't be read through a tenant client", async () => {
+    const a = await createWorkspaceWithOwner();
+    await expect(getTenantDb(a.workspace.id).stripeEvent.findMany()).rejects.toThrow(/not a tenant model/);
+  });
+});

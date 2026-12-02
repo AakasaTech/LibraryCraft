@@ -3,6 +3,7 @@ import { requireMember } from "@/lib/auth/guards";
 import { displayBook } from "@/lib/catalogue/display";
 import { shelfPath, shelfPathInclude } from "@/lib/lending/loans";
 import { daysOverdue, formatDay, isOverdue } from "@/lib/lending/overdue";
+import { workspaceHasFeature } from "@/lib/billing/limits";
 import { LoanActions } from "@/components/loans/loan-actions";
 import { LoanScanner } from "./loan-scanner";
 
@@ -14,6 +15,7 @@ export default async function LoansPage({ params, searchParams }: PageProps<"/[w
   const { db, member, workspace } = await requireMember(slug);
   const canEdit = member.role !== "VIEWER";
   const now = new Date();
+  const canMessage = await workspaceHasFeature(workspace.id, "borrowerReminders");
 
   const [open, history, justReturned] = await Promise.all([
     db.loan.findMany({
@@ -81,7 +83,7 @@ export default async function LoansPage({ params, searchParams }: PageProps<"/[w
                     </p>
                   )}
                 </div>
-                <LoanActions slug={slug} loan={loan} title={title} libraryName={workspace.name} from="loans" canEdit={canEdit} />
+                <LoanActions slug={slug} loan={loan} title={title} libraryName={workspace.name} from="loans" canEdit={canEdit} canMessage={canMessage} />
               </li>
             );
           })}

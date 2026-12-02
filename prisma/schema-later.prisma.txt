@@ -1,37 +1,4 @@
 // Models staged for later phases. Not loaded by Prisma (.txt). Move each model into schema.prisma
 // in the phase that needs it, and restore its back-relation on Workspace.
-
-model Invite {
-  id          String     @id @default(cuid())
-  workspaceId String
-  email       String
-  role        MemberRole @default(VIEWER)
-  token       String     @unique
-  expiresAt   DateTime
-  acceptedAt  DateTime?
-  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([workspaceId])
-}
-
-model StripeEvent {
-  id          String   @id // Stripe event id, for webhook idempotency
-  type        String
-  processedAt DateTime @default(now())
-}
-
-enum UsageKind {
-  COVER_SCAN
-  IMPORT
-}
-
-model UsageEvent {
-  id          String    @id @default(cuid())
-  workspaceId String
-  kind        UsageKind
-  createdAt   DateTime  @default(now())
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([workspaceId, kind, createdAt])
-}
-
+//
+// Nothing is staged right now: every planned model has been migrated.
